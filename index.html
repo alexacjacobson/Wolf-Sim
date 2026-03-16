@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cry Wolf — Yellowstone Trophic Cascade Simulation</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #f0ebe0;
+  --surface: #faf8f4;
+  --border:  #d8cfc4;
+  --text:    #252018;
+  --muted:   #7a7060;
+  --amber:   #9a6a10;
+  --green:   #2a6a20;
+  --red:     #8c2a1a;
+  --accent:  #3a7828;
+  --hdr:     #e8e0d4;
+  --epos:    #2e6e24;
+  --eneg:    #b03a28;
+}
+
+body { font-family:'IBM Plex Sans',sans-serif; font-size:14px; background:var(--bg); color:var(--text); min-height:100vh; padding-bottom:60px; }
+
+/* ── HEADER ──────────────────────────── */
+header { background:var(--hdr); border-bottom:3px solid var(--amber); padding:22px 36px 18px; }
+header h1 { font-family:'IBM Plex Mono',monospace; font-size:3rem; font-weight:600; letter-spacing:-0.02em; color:var(--accent); }
+header .tagline  { font-size:1.05rem; color:var(--text); margin-top:5px; font-weight:500; font-style:italic; }
+header .sub-tag  { font-size:.80rem; color:var(--muted); margin-top:3px; font-family:'IBM Plex Mono',monospace; }
+header .attrib   { font-size:.73rem; color:var(--muted); margin-top:7px; font-style:italic; }
+
+/* ── PRESETS ─────────────────────────── */
+.presets-bar { background:var(--surface); border-bottom:1px solid var(--border); padding:12px 36px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.preset-lbl { font-family:'IBM Plex Mono',monospace; font-size:.71rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+.btn-preset { padding:13px 28px; border:2px solid; border-radius:999px; font-family:'IBM Plex Mono',monospace; font-size:.82rem; font-weight:600; cursor:pointer; transition:background .15s,color .15s,border-color .15s,box-shadow .15s; box-shadow:0 1px 3px rgba(0,0,0,0.12); }
+.btn-before { background:transparent; border-color:var(--red);   color:var(--red);   }
+.btn-before:hover,.btn-before.active { background:var(--red);   color:#fff; }
+.btn-after  { background:transparent; border-color:var(--green); color:var(--green); }
+.btn-after:hover,.btn-after.active   { background:var(--green); color:#fff; }
+
+/* ── CONTROLS ────────────────────────── */
+.controls-bar { background:var(--hdr); border-bottom:1px solid var(--border); padding:9px 36px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+.btn-ctrl { padding:6px 16px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text); font-family:'IBM Plex Mono',monospace; font-size:.77rem; cursor:pointer; transition:border-color .15s,background .15s,box-shadow .15s; }
+.btn-ctrl:hover { border-color:var(--accent); }
+.btn-ctrl.running { border-color:var(--accent); color:var(--accent); }
+.btn-ctrl.add-btn { border-color:var(--amber); color:var(--amber); }
+.btn-ctrl.add-btn:hover { background:var(--amber); color:#fff; }
+.speed-wrap { display:flex; align-items:center; gap:7px; font-size:.77rem; color:var(--muted); font-family:'IBM Plex Mono',monospace; }
+.speed-wrap input[type=range] { accent-color:var(--accent); width:120px; }
+.tick-ctr { font-family:'IBM Plex Mono',monospace; font-size:.71rem; color:var(--muted); margin-left:auto; }
+
+/* ── MAIN LAYOUT ─────────────────────── */
+.main { max-width:1400px; margin:0 auto; padding:24px 36px 0; display:grid; grid-template-columns:1fr 340px; gap:22px; align-items:start; }
+
+/* ── GRAPH COL ───────────────────────── */
+.graph-col { display:flex; flex-direction:column; }
+.graph-hint { font-family:'IBM Plex Mono',monospace; font-size:.69rem; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin-bottom:7px; }
+
+#graph-svg { width:100%; display:block; background:var(--surface); border:1px solid var(--border); border-radius:16px; cursor:default; box-shadow:inset 0 1px 4px rgba(0,0,0,0.06); }
+
+/* SVG node elements */
+.svg-node-group { cursor:pointer; }
+.svg-node-group.selected .svg-node-circ { filter:url(#node-glow); }
+.svg-node-circ { transition:all 0.2s ease; }
+.svg-lbl { font-family:'IBM Plex Sans',sans-serif; font-size:10.5px; fill:#2a2018; font-weight:600; pointer-events:none; user-select:none; }
+.svg-lbl.light { fill:#faf8f4; }
+
+/* Edge animation */
+@keyframes flow { from{stroke-dashoffset:26} to{stroke-dashoffset:0} }
+.edge-path { animation:flow 1.6s linear infinite; cursor:pointer; }
+.edge-path:hover { stroke-width:3.5!important; opacity:1!important; }
+.edge-path.disabled { opacity:.1; stroke-dasharray:4 4; animation:none; }
+.edge-lbl { font-family:'IBM Plex Sans',sans-serif; font-size:11px; font-weight:500; pointer-events:none; user-select:none; }
+
+/* ── STATUS STRIP ────────────────────── */
+.status-strip { display:flex; flex-wrap:wrap; gap:5px; padding-top:11px; margin-top:11px; border-top:1px solid var(--border); }
+/* Sidebar vertical variant */
+#statusStrip { flex-direction:column; flex-wrap:nowrap; gap:4px; padding:0; margin:0; border:none; }
+#statusStrip .mini-node { width:100%; justify-content:space-between; }
+.mini-node { display:flex; align-items:center; gap:5px; background:var(--surface); border:1px solid var(--border); border-radius:999px; padding:3px 7px; font-family:'IBM Plex Mono',monospace; font-size:.7rem; cursor:pointer; transition:border-color .15s; }
+.mini-node:hover { border-color:var(--accent); }
+.mini-lbl { color:var(--muted); white-space:nowrap; }
+.mini-bar  { width:34px; height:4px; background:#ddd; border-radius:999px; overflow:hidden; }
+.mini-fill { height:100%; border-radius:2px; transition:width .25s,background .25s; }
+.mini-fill.low  { background:#b03a28; }
+.mini-fill.mid  { background:var(--amber); }
+.mini-fill.high { background:var(--accent); }
+.mini-lvl { color:var(--text); font-weight:600; min-width:20px; }
+
+/* ── NODE POPUP ──────────────────────── */
+#node-popup { position:fixed; background:#fff; border:1.5px solid var(--border); border-radius:14px; width:250px; display:none; z-index:300; box-shadow:0 4px 18px rgba(0,0,0,.15); overflow:hidden; }
+.popup-head { background:var(--hdr); border-bottom:1px solid var(--border); padding:10px 32px 8px 12px; display:flex; align-items:baseline; justify-content:space-between; border-radius:14px 14px 0 0; }
+.popup-name { font-weight:600; font-size:.9rem; color:var(--text); }
+.popup-lvl  { font-family:'IBM Plex Mono',monospace; font-size:.88rem; color:var(--amber); }
+.popup-close { position:absolute; top:7px; right:8px; background:none; border:none; cursor:pointer; font-size:1rem; color:var(--muted); padding:0 4px; }
+.popup-close:hover { color:var(--text); }
+.popup-body { padding:18px 20px 20px; }
+.popup-bar-track { height:5px; background:#e8e2d8; border-radius:999px; overflow:hidden; margin-bottom:9px; }
+.popup-bar-fill { height:100%; border-radius:3px; transition:width .25s,background .25s; }
+.popup-bar-fill.low  { background:#b03a28; }
+.popup-bar-fill.mid  { background:var(--amber); }
+.popup-bar-fill.high { background:var(--accent); }
+.popup-desc { font-size:13px; font-weight:500; color:var(--muted); line-height:1.6; margin-bottom:10px; }
+.popup-btns { display:flex; gap:6px; }
+.popup-btn { flex:1; padding:5px 0; border:1px solid var(--border); border-radius:999px; background:var(--bg); color:var(--text); font-family:'IBM Plex Mono',monospace; font-size:.82rem; cursor:pointer; transition:border-color .15s,background .15s,box-shadow .15s; }
+.popup-btn:hover      { border-color:var(--accent); background:#e8f0e4; }
+.popup-btn.pminus:hover { border-color:var(--red); background:#f2e8e4; }
+.popup-ro { font-size:.73rem; color:var(--muted); font-style:italic; text-align:center; padding-top:2px; }
+
+/* ── EDGE TOOLTIP ────────────────────── */
+#edge-tip { position:fixed; background:#fff; border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:.75rem; color:var(--text); max-width:300px; line-height:1.6; pointer-events:none; display:none; z-index:200; box-shadow:0 2px 10px rgba(0,0,0,.1); }
+#edge-tip .et-path { font-family:'IBM Plex Mono',monospace; font-size:.69rem; color:var(--muted); margin-bottom:4px; }
+#edge-tip .et-pos { color:var(--epos); font-weight:600; }
+#edge-tip .et-neg { color:var(--eneg); font-weight:600; }
+
+/* ── ADD NODE DIALOG ─────────────────── */
+#add-panel { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#fff; border:1.5px solid var(--border); border-radius:14px; width:300px; display:none; z-index:400; box-shadow:0 8px 28px rgba(0,0,0,.2); overflow:hidden; }
+.anp-head { background:var(--hdr); border-bottom:1px solid var(--border); padding:11px 16px; font-family:'IBM Plex Mono',monospace; font-size:.77rem; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); }
+.anp-body { padding:16px; }
+.anp-body input[type=text] { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-family:'IBM Plex Sans',sans-serif; font-size:.88rem; margin-bottom:12px; background:var(--bg); color:var(--text); }
+.anp-body input[type=text]:focus { outline:none; border-color:var(--accent); }
+.anp-row { display:flex; align-items:center; gap:10px; margin-bottom:12px; font-size:.8rem; color:var(--muted); }
+.anp-row input[type=range] { flex:1; accent-color:var(--accent); }
+.anp-row span { font-family:'IBM Plex Mono',monospace; min-width:28px; }
+.anp-hint { font-size:.72rem; color:var(--muted); line-height:1.5; margin-bottom:14px; font-style:italic; }
+.anp-btns { display:flex; gap:8px; }
+.anp-btns button { flex:1; padding:8px 0; border:1px solid var(--border); border-radius:999px; font-family:'IBM Plex Mono',monospace; font-size:.8rem; cursor:pointer; background:var(--bg); color:var(--text); transition:border-color .15s,background .15s,box-shadow .15s; }
+.anp-btns .anp-ok { background:var(--green); border-color:var(--green); color:#fff; }
+.anp-overlay { position:fixed; inset:0; background:rgba(0,0,0,.15); z-index:399; display:none; }
+
+/* ── SIDEBAR ─────────────────────────── */
+.sidebar { display:flex; flex-direction:column; gap:24px; }
+.sb-block { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.sb-title { background:var(--hdr); border-bottom:1px solid var(--border); padding:8px 13px; font-family:'IBM Plex Mono',monospace; font-size:.71rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+.sb-body { padding:11px 13px; }
+
+/* Population Relationships legend */
+.pop-rel { display:flex; flex-direction:column; gap:9px; }
+.pop-rel-item { display:flex; align-items:center; gap:10px; font-size:.8rem; color:var(--text); }
+.pop-rel-arrow { display:flex; align-items:center; gap:0; }
+.pr-line { width:36px; height:3px; border-radius:2px; }
+.pr-head { width:0; height:0; border-top:5px solid transparent; border-bottom:5px solid transparent; }
+.pr-line.pos { background:var(--epos); } .pr-head.pos { border-left:7px solid var(--epos); }
+.pr-line.neg { background:var(--eneg); } .pr-head.neg { border-left:7px solid var(--eneg); }
+
+/* Size key */
+.size-key { display:flex; align-items:flex-end; gap:16px; padding-top:10px; }
+.size-key-item { display:flex; flex-direction:column; align-items:center; gap:4px; }
+.size-key-item svg { display:block; }
+.size-key-lbl { font-family:'IBM Plex Mono',monospace; font-size:.69rem; color:var(--muted); }
+
+/* Loop legend */
+.loop-item { margin-bottom:11px; border-left:3px solid var(--amber); padding-left:10px; }
+.loop-item:last-child { margin-bottom:0; }
+.loop-name { font-family:'IBM Plex Mono',monospace; font-size:.73rem; font-weight:600; color:var(--amber); margin-bottom:2px; }
+.loop-path { font-size:.70rem; color:var(--muted); font-family:'IBM Plex Mono',monospace; margin-bottom:2px; }
+.loop-desc { font-size:.73rem; color:var(--text); line-height:1.5; }
+
+/* Rel editor */
+.rel-toggle { width:100%; background:var(--hdr); border:none; border-bottom:1px solid var(--border); padding:8px 13px; text-align:left; cursor:pointer; display:flex; align-items:center; justify-content:space-between; font-family:'IBM Plex Mono',monospace; font-size:.71rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); transition:color .15s; }
+.rel-toggle:hover { color:var(--text); }
+.rel-arrow { transition:transform .2s; }
+.rel-arrow.open { transform:rotate(180deg); }
+.rel-body { display:none; max-height:280px; overflow-y:auto; }
+.rel-body.open { display:block; }
+.rel-hint { padding:7px 13px 4px; font-size:.71rem; color:var(--muted); line-height:1.5; }
+.rel-table { width:100%; border-collapse:collapse; }
+.rel-table tr { border-bottom:1px solid #ede8e0; }
+.rel-table tr:last-child { border-bottom:none; }
+.rel-table td { padding:5px 9px; font-size:.70rem; vertical-align:middle; }
+.col-chk { width:24px; }
+.col-sgn { font-family:'IBM Plex Mono',monospace; font-weight:600; width:28px; }
+.col-sgn.pos { color:var(--epos); } .col-sgn.neg { color:var(--eneg); }
+.col-pth { color:var(--muted); font-family:'IBM Plex Mono',monospace; font-size:.67rem; }
+.col-lbl { color:#5a5248; line-height:1.4; }
+.rel-table input[type=checkbox] { accent-color:var(--accent); cursor:pointer; }
+.rel-body::-webkit-scrollbar { width:4px; }
+.rel-body::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+/* ── INTRO ───────────────────────────── */
+.intro-section { max-width:1400px; margin:22px auto 0; padding:0 36px; }
+.intro-text { background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--amber); padding:14px 18px; font-size:.87rem; line-height:1.75; color:#3a3020; border-radius:10px; }
+
+/* ── SCENARIO LABEL ──────────────────── */
+.scenario-desc { font-size:.83rem; color:var(--muted); font-style:italic; }
+
+/* ── PULSE RING ──────────────────────── */
+@keyframes pulse-ring {
+  0%   { stroke-width:3; stroke-opacity:0.8; }
+  60%  { stroke-width:9; stroke-opacity:0.45; }
+  100% { stroke-width:3; stroke-opacity:0; }
+}
+.pulse-ring-el { pointer-events:none; }
+.pulse-ring-el.pulsing { animation:pulse-ring 1s ease-out forwards; }
+
+/* ── FEEDBACK LEGEND BELOW DIAGRAM ───── */
+.feedback-legend-below { display:flex; flex-wrap:wrap; gap:12px; margin-top:14px; }
+.loop-blurb { flex:1; min-width:160px; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:11px 14px; font-size:.82rem; line-height:1.65; color:var(--text); }
+
+/* ── SPEED SLIDER ─────────────────────── */
+.speed-track-wrap { position:relative; width:130px; height:20px; display:flex; align-items:center; }
+.speed-track-gradient { position:absolute; left:0; right:0; height:5px; border-radius:999px; background:linear-gradient(to right,#7a9a6a,#3a7828,#1a5818); pointer-events:none; z-index:0; }
+.speed-track-wrap input[type=range] { position:relative; z-index:1; width:100%; appearance:none; background:transparent; accent-color:var(--accent); cursor:pointer; }
+.speed-track-wrap input[type=range]::-webkit-slider-runnable-track { background:transparent; height:5px; }
+.speed-track-wrap input[type=range]::-webkit-slider-thumb { appearance:none; width:16px; height:16px; border-radius:50%; background:var(--accent); border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,0.25); margin-top:-5.5px; }
+
+/* ── POPUP RELATIONSHIPS ─────────────── */
+.popup-rels { margin-top:9px; border-top:1px solid var(--border); padding-top:8px; }
+.popup-rels-section { margin-bottom:6px; }
+.popup-rels-title { font-size:.65rem; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); font-family:'IBM Plex Mono',monospace; font-weight:600; margin-bottom:3px; }
+.popup-rel-item { font-size:13px; color:var(--text); line-height:1.75; }
+.popup-rel-pos { color:var(--epos); font-weight:700; }
+.popup-rel-neg { color:var(--eneg); font-weight:700; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span style="font-size:0.85em">🐺</span> Cry Wolf</h1>
+  <div class="tagline">What happens to Yellowstone when the wolves disappear?</div>
+  <div class="sub-tag">Pull a node. Watch everything change.</div>
+  <div class="attrib">Based on the reintroduction of wolves to Yellowstone National Park, 1995.</div>
+</header>
+
+<div class="presets-bar">
+  <span class="preset-lbl">Scenario</span>
+  <button class="btn-preset btn-before active" id="btnBefore" onclick="applyPreset('before')">Before 1995 — No Wolves</button>
+  <button class="btn-preset btn-after"         id="btnAfter"  onclick="applyPreset('after')">After 1995 — Wolves Return</button>
+  <span class="scenario-desc" id="scenario-lbl">Wolves were hunted to extinction. Elk are unchecked. Watch what happens downstream.</span>
+</div>
+
+<div class="controls-bar">
+  <button class="btn-ctrl running" id="btnPause" onclick="togglePause()">⏸ Pause</button>
+  <button class="btn-ctrl" onclick="resetNodes()">↺ Reset</button>
+  <button class="btn-ctrl add-btn" onclick="showAddPanel()">＋ Add node</button>
+  <div class="speed-wrap">
+    <span>Speed</span>
+    <div class="speed-track-wrap">
+      <input type="range" id="speedSlider" min="1" max="5" value="3" step="1" oninput="updateSpeed(this.value)">
+      <div class="speed-track-gradient"></div>
+    </div>
+    <span id="speedLbl">Medium</span>
+  </div>
+  <span class="tick-ctr" id="tickCtr">tick 0</span>
+</div>
+
+<div class="main">
+  <div class="graph-col">
+    <div class="graph-hint">Click any node to adjust · Drag nodes to reposition · Hover arrows for details</div>
+    <svg id="graph-svg" viewBox="-20 -10 1100 700" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <marker id="ap" markerWidth="10" markerHeight="9" refX="10" refY="4.5" orient="auto"><path d="M0,.5 L0,8.5 L10,4.5z" fill="#2e6e24"/></marker>
+        <marker id="an" markerWidth="10" markerHeight="9" refX="10" refY="4.5" orient="auto"><path d="M0,.5 L0,8.5 L10,4.5z" fill="#b03a28"/></marker>
+        <!-- Label background: flood cream color, then overlay text on top -->
+        <filter id="lbl-bg" x="-0.12" y="-0.35" width="1.24" height="1.7">
+          <feFlood flood-color="#faf8f4" flood-opacity="0.85" result="flood"/>
+          <feMerge><feMergeNode in="flood"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <!-- Dot-grid background pattern -->
+        <pattern id="dot-grid" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
+          <circle cx="0" cy="0" r="1" fill="#d8cfc4" opacity="0.4"/>
+        </pattern>
+        <!-- Node glow — applied to circles that are actively changing size -->
+        <filter id="node-glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+      </defs>
+      <rect x="-20" y="-10" width="1100" height="700" fill="url(#dot-grid)"/>
+      <g id="edges-layer"></g>
+      <g id="nodes-layer"></g>
+    </svg>
+    <!-- Feedback loop blurbs — full-width strip below diagram -->
+    <div class="feedback-legend-below">
+      <div class="loop-blurb">Without wolves, elk grow without limit and eat everything.</div>
+      <div class="loop-blurb">Fewer elk means more plants, which stabilizes the rivers.</div>
+      <div class="loop-blurb">Beavers amplify river recovery once willows return.</div>
+      <div class="loop-blurb">Before 1995: humans removed wolves. After: humans restored them.</div>
+    </div>
+  </div>
+
+  <div class="sidebar">
+
+    <!-- Population Relationships + size key -->
+    <div class="sb-block">
+      <div class="sb-title">Population relationships</div>
+      <div class="sb-body">
+        <div class="pop-rel">
+          <div class="pop-rel-item">
+            <div class="pop-rel-arrow">
+              <div class="pr-line pos"></div><div class="pr-head pos"></div>
+            </div>
+            <span>Growing — more A leads to more B</span>
+          </div>
+          <div class="pop-rel-item">
+            <div class="pop-rel-arrow">
+              <div class="pr-line neg"></div><div class="pr-head neg"></div>
+            </div>
+            <span>Shrinking — more A leads to less B</span>
+          </div>
+        </div>
+        <div style="border-top:1px solid var(--border);margin-top:11px;padding-top:11px;">
+          <div class="sb-title" style="background:none;border:none;padding:0 0 8px;font-size:.7rem;">Circle size = population level</div>
+          <div class="size-key">
+            <div class="size-key-item">
+              <svg width="22" height="22"><circle cx="11" cy="11" r="5" fill="#7a6a50" fill-opacity=".85"/></svg>
+              <span class="size-key-lbl">Low</span>
+              <span class="size-key-lbl">~0</span>
+            </div>
+            <div class="size-key-item">
+              <svg width="34" height="34"><circle cx="17" cy="17" r="13" fill="#7a6a50" fill-opacity=".85"/></svg>
+              <span class="size-key-lbl">Mid</span>
+              <span class="size-key-lbl">~50</span>
+            </div>
+            <div class="size-key-item">
+              <svg width="48" height="48"><circle cx="24" cy="24" r="21" fill="#7a6a50" fill-opacity=".85"/></svg>
+              <span class="size-key-lbl">High</span>
+              <span class="size-key-lbl">~100</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Node Levels -->
+    <div class="sb-block">
+      <div class="sb-title">Node Levels</div>
+      <div class="sb-body" style="padding:10px 13px;">
+        <div class="status-strip" id="statusStrip"></div>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+</div>
+
+<div class="intro-section">
+  <div class="intro-text">
+    In 1926, the last wolves in Yellowstone were hunted and killed. For 70 years, elk populations
+    exploded, overgrazing the land. Rivers eroded. Beavers disappeared. The whole ecosystem quietly
+    collapsed. Then, in 1995, 14 wolves were reintroduced. Within years, the rivers changed course.
+    This is a simulation of why.
+  </div>
+</div>
+
+<!-- floating panels -->
+<div id="node-popup">
+  <button class="popup-close" onclick="closePopup()">×</button>
+  <div class="popup-head">
+    <span class="popup-name" id="popup-name"></span>
+    <span class="popup-lvl"  id="popup-lvl-num"></span>
+  </div>
+  <div class="popup-body">
+    <div class="popup-bar-track"><div class="popup-bar-fill" id="popup-bar"></div></div>
+    <div class="popup-desc" id="popup-desc"></div>
+    <div class="popup-btns" id="popup-btns">
+      <button class="popup-btn pminus" onclick="nudgeActive(-15)">− 15</button>
+      <button class="popup-btn"        onclick="nudgeActive(+15)">+ 15</button>
+    </div>
+    <div class="popup-ro" id="popup-ro" style="display:none">Read-only — computed from inputs</div>
+    <div class="popup-rels" id="popup-rels" style="display:none"></div>
+  </div>
+</div>
+
+<div id="edge-tip"></div>
+
+<div class="anp-overlay" id="addOverlay" onclick="hideAddPanel()"></div>
+<div id="add-panel">
+  <div class="anp-head">Add a new ecosystem node</div>
+  <div class="anp-body">
+    <input type="text" id="anp-name" placeholder="Node name (e.g. Insects, Soil)..." maxlength="28">
+    <div class="anp-row">
+      <span>Starting level:</span>
+      <input type="range" id="anp-level" min="0" max="100" value="50" oninput="document.getElementById('anp-lvl-num').textContent=this.value">
+      <span id="anp-lvl-num">50</span>
+    </div>
+    <div class="anp-hint">The new node will appear in the center. Drag it to position. Its connections to other nodes can be defined in the simulation data.</div>
+    <div class="anp-btns">
+      <button onclick="hideAddPanel()">Cancel</button>
+      <button class="anp-ok" onclick="confirmAddNode()">Add Node</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── DATA ───────────────────────────────────────────────────────────────────────
+
+// Ecological role → circle color
+const NODE_COLOR = {
+  humans:     '#6a4a8a',  // purple
+  wolves:     '#4a2878',  // deep purple
+  elk:        '#8a5028',  // rust brown
+  grasses:    '#3a7830',  // forest green
+  trees:      '#2a6020',  // dark green
+  riverbanks: '#5a7848',  // olive green
+  rivers:     '#2a5a9a',  // blue
+  beavers:    '#7a5230',  // warm brown
+  beaverdams: '#5a3c22',  // dark brown
+  songbirds:  '#7a8030',  // yellow-green
+  bears:      '#6a4230',  // dark brown (Bears & Ravens)
+  ecosystem:  '#8a7028',  // gold
+  tourism:    '#4a6050',  // teal
+};
+const DEFAULT_COLOR = '#5a6a70';
+
+const NODES = [
+  { id:'humans',     label:'Humans',           level:50, selfGrowth:0,     description:'Historical actors — hunted wolves to extinction by 1926 with government bounties. Reintroduced them in 1995 with legal protection.' },
+  { id:'wolves',     label:'Wolves',           level:0,  selfGrowth:0.03,  description:'Apex predator. Regulates elk population through direct predation AND the ecology of fear. Absent from Yellowstone 1926–1995.' },
+  { id:'elk',        label:'Elk',              level:80, selfGrowth:0.14,  description:'Primary prey. Grows exponentially without predation. When wolves are absent, elk overgraze valleys and riverbanks unchecked.' },
+  { id:'grasses',    label:'Grasses & Land',   level:20, selfGrowth:0.05,  description:'Depleted by elk overgrazing. Recovers slowly when elk avoid areas or populations decline. Foundation of the trophic cascade.' },
+  { id:'trees',      label:'Trees & Shrubs',   level:15, selfGrowth:0.03,  description:'Willows, aspens, cottonwoods. Grow when grasses recover and grazing pressure drops. Very slow to establish — years to decades.' },
+  { id:'riverbanks', label:'Riverbanks',       level:20, selfGrowth:-0.01, description:'Stabilized by tree and shrub root systems. Erodes slowly without vegetation cover. Bank stability determines river channel depth.' },
+  { id:'rivers',     label:'Rivers',           level:20, selfGrowth:0,     description:'Health depends on stable banks and beaver dams. Recovered Yellowstone rivers run deeper, cleaner, and in fixed channels.' },
+  { id:'beavers',    label:'Beavers',          level:10, selfGrowth:0.04,  description:'Return when willows recover. Build dams that slow water flow, settle sediment, and raise the water table across the floodplain.' },
+  { id:'beaverdams', label:'Beaver Dams',      level:5,  selfGrowth:0,     description:'Created by beavers using willows. Slow water flow, settle sediment, deepen channels, and create wetland habitat.' },
+  { id:'songbirds',  label:'Songbirds',        level:12, selfGrowth:0.06,  description:'Nest in shrubs along riverbanks. Among the fastest responders to vegetation recovery — a standard biodiversity indicator.' },
+  { id:'bears',      label:'Bears & Ravens',   level:18, selfGrowth:0.03,  description:'Bears and ravens both benefit from wolf presence: ravens and bears scavenge wolf kills, while bears also rely on berry-producing shrubs.' },
+  { id:'ecosystem',  label:'Ecosystem Health', level:15, selfGrowth:0,     description:'Aggregate measure of river health, vegetation recovery, wolves, songbirds, and bears. A summary indicator — not directly manipulable.' },
+  { id:'tourism',    label:'Tourism',           level:12, selfGrowth:0.01,  description:'Visitor numbers and conservation funding. Responds slowly to ecosystem health — the cultural and economic return of a recovered park.' },
+];
+
+// EDGES — match user-specified relationships for After 1995.
+// humans→wolves has dyn:true — sign flips: -1 (Before, hunting) / +1 (After, reintroduction).
+const EDGES_DEF = [
+  { from:'humans',     to:'wolves',      sign:-1, weight:0.8,  dyn:true,  short:'hunt / protect',  label:'Before 1995: Government bounties eliminated wolves by 1926. After 1995: Reintroduction program and legal protection reversed this.' },
+  { from:'wolves',     to:'elk',         sign:-1, weight:0.6,  short:'predation',      label:'Direct predation reduces elk population. Wolves select the weakest individuals, maintaining herd health.' },
+  { from:'elk',        to:'wolves',      sign:+1, weight:0.12, short:'food source',    label:'Elk are the primary food source for wolves. A larger elk population supports wolf survival and reproduction.' },
+  { from:'elk',        to:'grasses',     sign:-1, weight:0.5,  short:'overgraze',      label:'Remaining elk still graze, but at sustainable levels when wolves are present. Without wolves, overgrazing devastates vegetation.' },
+  { from:'grasses',    to:'elk',         sign:+1, weight:0.3,  short:'sustain',        label:'Recovered grasses support a stable elk population — and sustaining a population means it reproduces. More grass = more food = stable, self-perpetuating elk numbers.' },
+  { from:'grasses',    to:'trees',       sign:+1, weight:0.5,  short:'seedlings',      label:'Grass recovery creates conditions for willow and aspen seedlings to establish in the understory.' },
+  { from:'trees',      to:'riverbanks',  sign:+1, weight:0.6,  short:'root bind',      label:'Root systems of willows and aspens bind riparian soil and stop bank erosion.' },
+  { from:'trees',      to:'beavers',     sign:+1, weight:0.6,  short:'willows',        label:'Willows and aspens are beaver food and dam-building material. No willows = no beavers.' },
+  { from:'trees',      to:'songbirds',   sign:+1, weight:0.7,  short:'nesting',        label:'Shrubs and trees along riverbanks provide nesting and feeding habitat for songbirds.' },
+  { from:'trees',      to:'bears',       sign:+1, weight:0.4,  short:'berries',        label:'Berry-producing shrubs return as a key bear food source when vegetation recovers.' },
+  { from:'wolves',     to:'bears',       sign:+1, weight:0.4,  short:'carrion',        label:'Wolf kills provide winter carrion for bears and ravens — especially critical in early spring.' },
+  { from:'riverbanks', to:'rivers',      sign:+1, weight:0.7,  short:'stabilize',      label:'Stable banks fix river channels — rivers deepen and clarify as sediment stays in place.' },
+  { from:'beavers',    to:'beaverdams',  sign:+1, weight:0.9,  short:'build dams',     label:'Beavers construct dams as a core survival behavior using willows and branches.' },
+  { from:'beaverdams', to:'rivers',      sign:+1, weight:0.8,  short:'slow flow',      label:'Dams slow water flow, settle sediment, deepen channels, and raise the water table.' },
+  { from:'rivers',     to:'beavers',     sign:+1, weight:0.5,  short:'habitat',        label:'Healthy rivers sustain beaver habitat and the willow food supply they depend on.' },
+  { from:'rivers',     to:'ecosystem',   sign:+1, weight:0.25, short:'river health',   label:'A strong river system drives overall park health — the literal reshaping of the land.' },
+  { from:'trees',      to:'ecosystem',   sign:+1, weight:0.20, short:'vegetation',     label:'Vegetation recovery is visible and measurable — a direct signal of trophic cascade success.' },
+  { from:'songbirds',  to:'ecosystem',   sign:+1, weight:0.20, short:'biodiversity',   label:'Songbird diversity is a standard scientific indicator of ecosystem health and habitat quality.' },
+  { from:'bears',      to:'ecosystem',   sign:+1, weight:0.20, short:'food web',       label:'Top omnivore presence signals a functioning food web with sufficient food resources at all levels.' },
+  { from:'ecosystem',  to:'tourism',     sign:+1, weight:0.60, short:'promotes',       label:'A recovering, biodiverse park attracts more visitors and generates conservation funding.' },
+  { from:'tourism',    to:'humans',      sign:+1, weight:0,    short:'funding',        label:'Tourism and conservation funding from a recovering park builds the public and political support that enables humans to keep protecting wolves. This closes the loop.' },
+];
+
+// Node positions — matched to screenshot layout, cascade flows left→right, feedback loops close cleanly
+const NODE_POS = {
+  humans:     { x:  80, y: 330 },
+  wolves:     { x: 265, y: 290 },
+  elk:        { x: 265, y: 145 },
+  grasses:    { x: 460, y:  85 },
+  trees:      { x: 720, y: 120 },
+  riverbanks: { x: 790, y: 330 },
+  rivers:     { x: 820, y: 490 },
+  beavers:    { x: 930, y: 285 },
+  beaverdams: { x: 1045, y: 500 },
+  songbirds:  { x: 660, y: 415 },
+  bears:      { x: 435, y: 335 },
+  ecosystem:  { x: 375, y: 580 },
+  tourism:    { x: 155, y: 535 },
+};
+
+const MIN_R = 7;
+const MAX_R = 32;
+const BG_R  = MAX_R + 2;      // background circle — always covers edge endpoints
+const EDGE_OFF = MAX_R + 10;  // fixed edge offset from node center
+
+function getR(level) { return MIN_R + (level / 100) * (MAX_R - MIN_R); }
+
+// ── STATE ──────────────────────────────────────────────────────────────────────
+
+let state = {};
+const prevRadii = {};
+let edgesActive = EDGES_DEF.map(() => true);
+let tickInterval = null;
+let tickCount = 0;
+let isPaused = false;
+let tickMs = 500; // medium default
+let activePreset = 'before';
+let activePopupNode = null;
+let dragState = null;
+
+// Computed once: pair index per edge (for bezier curve alternation)
+const EDGE_PAIR_IDX = (() => {
+  const cnt = {};
+  return EDGES_DEF.map(e => {
+    const k = `${e.from}|${e.to}`;
+    cnt[k] = (cnt[k] ?? -1) + 1;
+    return cnt[k];
+  });
+})();
+
+const PRESETS = {
+  before: { humans:70, wolves:0,  elk:88, grasses:22, trees:14, riverbanks:20, rivers:18, beavers:8,  beaverdams:4,  songbirds:10, bears:16, ecosystem:14, tourism:10 },
+  after:  { humans:50, wolves:40, elk:55, grasses:58, trees:52, riverbanks:55, rivers:62, beavers:45, beaverdams:40, songbirds:60, bears:46, ecosystem:62, tourism:52 },
+};
+
+function initState() { NODES.forEach(n => { state[n.id] = n.level; }); }
+
+// ── SIMULATION ─────────────────────────────────────────────────────────────────
+
+function tick() {
+  tickCount++;
+  document.getElementById('tickCtr').textContent = `tick ${tickCount}`;
+
+  const activeEdges = EDGES_DEF.filter((_, i) => edgesActive[i]);
+  const next = {};
+  const prev = {};
+  NODES.forEach(n => { next[n.id] = state[n.id]; prev[n.id] = state[n.id]; });
+
+  NODES.forEach(n => {
+    if (n.id === 'humans' || n.id === 'ecosystem') return;
+
+    // Wolves extinction rule: before preset only — can't regenerate once hunted out
+    if (n.id === 'wolves' && state.wolves < 0.5 && activePreset === 'before') {
+      next.wolves = 0;
+      return;
+    }
+
+    // Wolves starvation: elk too low → wolves decline rapidly regardless of other inputs
+    if (n.id === 'wolves' && state.elk < 10 && state.wolves > 0.5) {
+      const minLevel = activePreset === 'after' ? 5 : 0;
+      next.wolves = Math.max(minLevel, state.wolves - 3.5);
+      return;
+    }
+
+    // Skip self-loop edges (weight=0, visual only)
+    const incoming = activeEdges.filter(e => e.to === n.id && e.from !== n.id);
+    let influence = 0;
+    incoming.forEach(e => { influence += state[e.from] * e.weight * e.sign; });
+
+    const nd = NODES.find(x => x.id === n.id);
+    next[n.id] = Math.min(100, Math.max(0,
+      state[n.id] + (nd.selfGrowth * state[n.id] * 0.1) + (influence * 0.05)
+    ));
+  });
+
+  // After 1995: wolves, elk and grasses stay medium-to-high and always oscillate
+  if (activePreset === 'after') {
+    // Sinusoidal nudge — keeps the predator-prey cycle alive, prevents convergence to a fixed point
+    const phase = tickCount * 0.07;
+    next.wolves  = Math.max(18, Math.min(68, next.wolves  + Math.sin(phase) * 1.2));
+    next.elk     = Math.max(35, Math.min(82, next.elk     + Math.cos(phase) * 1.8));
+    next.grasses = Math.max(40, Math.min(90, next.grasses + Math.sin(phase * 0.6) * 0.8));
+  }
+
+  // Before 1995: downstream nodes cannot grow — they only hold or decline
+  if (activePreset === 'before') {
+    const noGrowthNodes = ['rivers', 'riverbanks', 'trees', 'songbirds', 'bears', 'beavers', 'beaverdams', 'ecosystem', 'tourism'];
+    noGrowthNodes.forEach(id => {
+      if (next[id] !== undefined) next[id] = Math.min(prev[id], next[id]);
+    });
+  }
+
+  // Ecosystem = weighted average of key indicators (read-only node)
+  const ecoW = { rivers:0.25, trees:0.20, wolves:0.15, songbirds:0.20, bears:0.20 };
+  let eco = 0;
+  Object.entries(ecoW).forEach(([id, w]) => { eco += next[id] * w; });
+  next.ecosystem = Math.min(100, Math.max(0, eco));
+
+  // Pulse ring: flash nodes that changed by more than 5 points this tick
+  NODES.forEach(n => {
+    if (Math.abs(next[n.id] - prev[n.id]) > 5) triggerPulse(n.id);
+  });
+
+  state = next;
+  renderLevels();
+  renderGraphNodes();
+}
+
+function triggerPulse(nodeId) {
+  const ring = document.getElementById(`pulse-${nodeId}`);
+  if (!ring) return;
+  ring.classList.remove('pulsing');
+  void ring.getBoundingClientRect(); // force reflow to restart animation
+  ring.classList.add('pulsing');
+  setTimeout(() => ring.classList.remove('pulsing'), 1100);
+}
+
+// ── HELPERS ────────────────────────────────────────────────────────────────────
+
+function barClass(l) { return l < 30 ? 'low' : l <= 60 ? 'mid' : 'high'; }
+function fillOpacity(l) { return 0.25 + (l / 100) * 0.75; }
+
+function cpOf(x1, y1, x2, y2, cf) {
+  const mx=(x1+x2)/2, my=(y1+y2)/2;
+  const dx=x2-x1, dy=y2-y1, len=Math.sqrt(dx*dx+dy*dy)||1;
+  return { cx: mx+(-dy/len)*cf, cy: my+(dx/len)*cf };
+}
+
+function edgeMidpoint(sx, sy, cx, cy, ex, ey) {
+  return { x: 0.25*sx+0.5*cx+0.25*ex, y: 0.25*sy+0.5*cy+0.25*ey };
+}
+
+// ── SVG GRAPH ──────────────────────────────────────────────────────────────────
+
+function buildGraph() {
+  document.getElementById('edges-layer').innerHTML = '';
+  document.getElementById('nodes-layer').innerHTML = '';
+  buildEdges();
+  buildNodes();
+}
+
+function buildEdges() {
+  const eL = document.getElementById('edges-layer');
+
+  EDGES_DEF.forEach((edge, i) => {
+    const fp = NODE_POS[edge.from], tp = NODE_POS[edge.to];
+    if (!fp) return;
+
+    const isSelf = edge.from === edge.to;
+    const color  = edge.sign > 0 ? '#2e6e24' : '#b03a28';
+    const marker = edge.sign > 0 ? 'ap' : 'an';
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('class', 'edge-path');
+    path.setAttribute('id', `edge-${i}`);
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', edge.sign > 0 ? '2.5' : '1.5');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('opacity', '0.62');
+    path.setAttribute('stroke-dasharray', '8 5');
+    path.setAttribute('marker-end', `url(#${marker})`);
+    path.addEventListener('mouseenter', evt => showEdgeTip(evt, edge));
+    path.addEventListener('mousemove',  evt => moveEdgeTip(evt));
+    path.addEventListener('mouseleave', hideEdgeTip);
+    eL.appendChild(path);
+
+    // Short label text with cream background filter
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    lbl.setAttribute('class', 'edge-lbl');
+    lbl.setAttribute('id', `elbl-${i}`);
+    lbl.setAttribute('text-anchor', 'middle');
+    lbl.setAttribute('fill', color);
+    lbl.setAttribute('filter', 'url(#lbl-bg)');
+    lbl.textContent = edge.short || '';
+    eL.appendChild(lbl);
+
+    updateEdgePath(i);
+  });
+}
+
+function updateEdgePath(i) {
+  const edge = EDGES_DEF[i];
+  const path = document.getElementById(`edge-${i}`);
+  const lbl  = document.getElementById(`elbl-${i}`);
+  if (!path) return;
+
+  const fp = NODE_POS[edge.from], tp = NODE_POS[edge.to];
+  if (!fp) return;
+
+  const isSelf = edge.from === edge.to;
+
+  if (isSelf && tp) {
+    // Self-loop: small circle to the upper-right of the node
+    const { x, y } = fp;
+    const ox = x + EDGE_OFF + 12, oy = y - EDGE_OFF;
+    const r = 16;
+    const sx = ox - r, sy = oy;
+    const ex = ox - r, ey = oy - 2;
+    path.setAttribute('d', `M ${sx},${sy} A ${r},${r} 0 1,1 ${ex},${ey}`);
+    if (lbl) { lbl.setAttribute('x', ox + r + 4); lbl.setAttribute('y', oy - 2); }
+    return;
+  }
+
+  if (!tp) return;
+
+  const dx=tp.x-fp.x, dy=tp.y-fp.y, len=Math.sqrt(dx*dx+dy*dy)||1;
+  const ux=dx/len, uy=dy/len;
+  const sx = fp.x + ux*EDGE_OFF,    sy = fp.y + uy*EDGE_OFF;
+  const ex = tp.x - ux*(EDGE_OFF+10), ey = tp.y - uy*(EDGE_OFF+10);
+
+  const cf = 56 * (EDGE_PAIR_IDX[i]%2===0 ? 1 : -1);
+  const { cx, cy } = cpOf(sx, sy, ex, ey, cf);
+  path.setAttribute('d', `M ${sx},${sy} Q ${cx},${cy} ${ex},${ey}`);
+
+  if (lbl) {
+    const { x: mx, y: my } = edgeMidpoint(sx, sy, cx, cy, ex, ey);
+    const pdx=ex-sx, pdy=ey-sy, plen=Math.sqrt(pdx*pdx+pdy*pdy)||1;
+    lbl.setAttribute('x', mx + (-pdy/plen)*12);
+    lbl.setAttribute('y', my + (pdx/plen)*12 + 3);
+  }
+}
+
+function buildNodes() {
+  const nL = document.getElementById('nodes-layer');
+  NODES.forEach(n => {
+    const pos = NODE_POS[n.id];
+    if (!pos) return;
+    const lvl   = state[n.id];
+    const color = NODE_COLOR[n.id] || DEFAULT_COLOR;
+    const r     = getR(lvl);
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'svg-node-group');
+    g.setAttribute('id', `svgnode-${n.id}`);
+    g.setAttribute('transform', `translate(${pos.x},${pos.y})`);
+
+    // Background circle — covers edge line ends, so variable circle always looks clean
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    bg.setAttribute('r', BG_R);
+    bg.setAttribute('fill', '#faf8f4');
+    bg.setAttribute('stroke', 'none');
+    g.appendChild(bg);
+
+    // Variable colored circle
+    const circ = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circ.setAttribute('class', 'svg-node-circ');
+    circ.setAttribute('id', `svgcirc-${n.id}`);
+    circ.setAttribute('r', r);
+    circ.setAttribute('fill', color);
+    circ.setAttribute('fill-opacity', fillOpacity(lvl));
+    circ.setAttribute('stroke', '#faf8f4');
+    circ.setAttribute('stroke-width', '2');
+    circ.setAttribute('stroke-opacity', '1');
+    g.appendChild(circ);
+
+    // Pulse ring — animated highlight when node level changes sharply
+    const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    ring.setAttribute('class', 'pulse-ring-el');
+    ring.setAttribute('id', `pulse-${n.id}`);
+    ring.setAttribute('r', BG_R + 5);
+    ring.setAttribute('fill', 'none');
+    ring.setAttribute('stroke', color);
+    ring.setAttribute('stroke-width', '3');
+    ring.setAttribute('stroke-opacity', '0');
+    g.appendChild(ring);
+
+    // Label (below)
+    const words = n.label.split(' ');
+    if (words.length <= 2) {
+      const t = makeSvgText(n.label, 0, BG_R + 13);
+      g.appendChild(t);
+    } else {
+      const half = Math.ceil(words.length/2);
+      [words.slice(0,half).join(' '), words.slice(half).join(' ')].forEach((line, li) => {
+        g.appendChild(makeSvgText(line, 0, BG_R + 12 + li*12));
+      });
+    }
+
+    // Drag + click
+    g.addEventListener('mousedown', e => onNodeMousedown(e, n.id));
+    nL.appendChild(g);
+  });
+}
+
+function makeSvgText(text, x, y) {
+  const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  t.setAttribute('class', 'svg-lbl');
+  t.setAttribute('text-anchor', 'middle');
+  t.setAttribute('x', x);
+  t.setAttribute('y', y);
+  t.textContent = text;
+  return t;
+}
+
+function renderGraphNodes() {
+  NODES.forEach(n => {
+    const circ = document.getElementById(`svgcirc-${n.id}`);
+    if (!circ) return;
+    const lvl = state[n.id];
+    const color = NODE_COLOR[n.id] || DEFAULT_COLOR;
+    const newR = getR(lvl);
+    const oldR = prevRadii[n.id] ?? newR;
+    circ.setAttribute('r', newR);
+    // Apply glow when actively changing, but not on selected (CSS handles that)
+    const isChanging = Math.abs(newR - oldR) > 0.3;
+    const grp = document.getElementById(`svgnode-${n.id}`);
+    const isSelected = grp && grp.classList.contains('selected');
+    if (isChanging && !isSelected) {
+      circ.setAttribute('filter', 'url(#node-glow)');
+    } else if (!isSelected) {
+      circ.removeAttribute('filter');
+    }
+    prevRadii[n.id] = newR;
+    if (lvl <= 1) {
+      // Hollow dashed circle — extinction / absence
+      circ.setAttribute('fill', 'none');
+      circ.setAttribute('fill-opacity', '1');
+      circ.setAttribute('stroke', color);
+      circ.setAttribute('stroke-width', '2');
+      circ.setAttribute('stroke-dasharray', '4 3');
+      circ.setAttribute('stroke-opacity', '0.9');
+    } else {
+      circ.setAttribute('fill', color);
+      circ.setAttribute('fill-opacity', fillOpacity(lvl));
+      circ.setAttribute('stroke', '#faf8f4');
+      circ.setAttribute('stroke-width', '2');
+      circ.setAttribute('stroke-dasharray', '');
+      circ.setAttribute('stroke-opacity', '1');
+    }
+  });
+}
+
+function updateEdgeColors() {
+  EDGES_DEF.forEach((edge, i) => {
+    const path = document.getElementById(`edge-${i}`);
+    const lbl  = document.getElementById(`elbl-${i}`);
+    if (!path) return;
+    const color  = edge.sign > 0 ? '#2e6e24' : '#b03a28';
+    const marker = edge.sign > 0 ? 'ap' : 'an';
+    path.setAttribute('stroke', color);
+    path.setAttribute('marker-end', `url(#${marker})`);
+    path.classList.toggle('disabled', !edgesActive[i]);
+    if (lbl) {
+      lbl.setAttribute('fill', color);
+      lbl.setAttribute('display', edgesActive[i] ? '' : 'none');
+      lbl.textContent = edge.short || ''; // sync label text (e.g. after sign flip)
+    }
+  });
+}
+
+// ── STATUS STRIP ───────────────────────────────────────────────────────────────
+
+function buildStatusStrip() {
+  const strip = document.getElementById('statusStrip');
+  strip.innerHTML = '';
+  NODES.forEach(n => {
+    const lvl = state[n.id];
+    const div = document.createElement('div');
+    div.className = 'mini-node';
+    div.id = `mini-${n.id}`;
+    div.onclick = () => openPopup(n.id);
+    div.innerHTML = `<span class="mini-lbl">${n.label}</span><div class="mini-bar"><div class="mini-fill ${barClass(lvl)}" id="mfill-${n.id}" style="width:${lvl}%"></div></div><span class="mini-lvl" id="mlvl-${n.id}">${Math.round(lvl)}</span>`;
+    strip.appendChild(div);
+  });
+}
+
+function renderLevels() {
+  NODES.forEach(n => {
+    const lvl = state[n.id];
+    const mf = document.getElementById(`mfill-${n.id}`);
+    const ml = document.getElementById(`mlvl-${n.id}`);
+    if (mf) { mf.style.width=lvl+'%'; mf.className=`mini-fill ${barClass(lvl)}`; }
+    if (ml) ml.textContent = Math.round(lvl);
+  });
+  if (activePopupNode) refreshPopup();
+}
+
+// ── DRAG ───────────────────────────────────────────────────────────────────────
+
+function onNodeMousedown(e, nodeId) {
+  e.stopPropagation();
+  dragState = { nodeId, startX:e.clientX, startY:e.clientY, moved:false, origX:NODE_POS[nodeId].x, origY:NODE_POS[nodeId].y };
+}
+
+document.addEventListener('mousemove', e => {
+  if (!dragState) return;
+  const dx = e.clientX - dragState.startX;
+  const dy = e.clientY - dragState.startY;
+  if (!dragState.moved && Math.sqrt(dx*dx+dy*dy) < 5) return;
+  dragState.moved = true;
+
+  // Convert pixel delta to SVG units
+  const svg = document.getElementById('graph-svg');
+  const rect = svg.getBoundingClientRect();
+  const vb = svg.viewBox.baseVal;
+  const scaleX = vb.width  / rect.width;
+  const scaleY = vb.height / rect.height;
+
+  NODE_POS[dragState.nodeId].x = dragState.origX + dx * scaleX;
+  NODE_POS[dragState.nodeId].y = dragState.origY + dy * scaleY;
+
+  const g = document.getElementById(`svgnode-${dragState.nodeId}`);
+  if (g) g.setAttribute('transform', `translate(${NODE_POS[dragState.nodeId].x},${NODE_POS[dragState.nodeId].y})`);
+
+  EDGES_DEF.forEach((edge, i) => {
+    if (edge.from === dragState.nodeId || edge.to === dragState.nodeId) updateEdgePath(i);
+  });
+
+  if (activePopupNode === dragState.nodeId) repositionPopup(dragState.nodeId);
+});
+
+document.addEventListener('mouseup', e => {
+  if (!dragState) return;
+  if (!dragState.moved) openPopup(dragState.nodeId);
+  dragState = null;
+});
+
+// ── NODE POPUP ─────────────────────────────────────────────────────────────────
+
+function nodeToScreen(id) {
+  const svg = document.getElementById('graph-svg');
+  const pos = NODE_POS[id];
+  if (!pos) return { x:0, y:0 };
+  const pt = svg.createSVGPoint();
+  pt.x = pos.x; pt.y = pos.y;
+  return pt.matrixTransform(svg.getScreenCTM());
+}
+
+function openPopup(id) {
+  if (activePopupNode === id) { closePopup(); return; }
+  activePopupNode = id;
+  document.querySelectorAll('.svg-node-group').forEach(g => g.classList.remove('selected'));
+  const ng = document.getElementById(`svgnode-${id}`);
+  if (ng) ng.classList.add('selected');
+  repositionPopup(id);
+  document.getElementById('node-popup').style.display = 'block';
+  refreshPopup();
+}
+
+function repositionPopup(id) {
+  const { x, y } = nodeToScreen(id);
+  const popup = document.getElementById('node-popup');
+  const pw=250, ph=popup.offsetHeight || 280;
+  let px = x + BG_R + 10, py = y - 50;
+  if (px + pw > window.innerWidth - 12) px = x - pw - BG_R - 10;
+  if (py < 12) py = 12;
+  if (py + ph > window.innerHeight - 12) py = window.innerHeight - ph - 12;
+  popup.style.left = px+'px'; popup.style.top = py+'px';
+}
+
+function refreshPopup() {
+  if (!activePopupNode) return;
+  const node = NODES.find(n => n.id === activePopupNode);
+  if (!node) return;
+  const lvl = state[activePopupNode];
+  document.getElementById('popup-name').textContent    = node.label;
+  document.getElementById('popup-lvl-num').textContent = Math.round(lvl);
+  const bar = document.getElementById('popup-bar');
+  bar.style.width = lvl+'%'; bar.className = 'popup-bar-fill '+barClass(lvl);
+  document.getElementById('popup-desc').textContent = node.description;
+  const isRO = activePopupNode === 'ecosystem';
+  document.getElementById('popup-btns').style.display = isRO ? 'none' : 'flex';
+  document.getElementById('popup-ro').style.display   = isRO ? 'block' : 'none';
+
+  // Populate incoming / outgoing relationships
+  const relsDiv = document.getElementById('popup-rels');
+  if (relsDiv) {
+    const outgoing = EDGES_DEF.filter(e => e.from === activePopupNode && e.to !== e.from);
+    const incoming = EDGES_DEF.filter(e => e.to   === activePopupNode && e.from !== e.to);
+    let html = '';
+    if (outgoing.length > 0) {
+      html += '<div class="popup-rels-section"><div class="popup-rels-title">Affects:</div>';
+      outgoing.forEach(e => {
+        const tNode = NODES.find(n => n.id === e.to);
+        const sign  = e.sign > 0
+          ? '<span class="popup-rel-pos">[+]</span>'
+          : '<span class="popup-rel-neg">[−]</span>';
+        html += `<div class="popup-rel-item">${sign} ${tNode?.label || e.to} — ${e.short}</div>`;
+      });
+      html += '</div>';
+    }
+    if (incoming.length > 0) {
+      html += '<div class="popup-rels-section"><div class="popup-rels-title">Influenced by:</div>';
+      incoming.forEach(e => {
+        const fNode = NODES.find(n => n.id === e.from);
+        const sign  = e.sign > 0
+          ? '<span class="popup-rel-pos">[+]</span>'
+          : '<span class="popup-rel-neg">[−]</span>';
+        html += `<div class="popup-rel-item">${sign} ${fNode?.label || e.from} — ${e.short}</div>`;
+      });
+      html += '</div>';
+    }
+    relsDiv.innerHTML = html;
+    relsDiv.style.display = (outgoing.length > 0 || incoming.length > 0) ? 'block' : 'none';
+  }
+}
+
+function closePopup() {
+  document.getElementById('node-popup').style.display = 'none';
+  document.querySelectorAll('.svg-node-group').forEach(g => g.classList.remove('selected'));
+  activePopupNode = null;
+}
+
+function nudgeActive(delta) {
+  if (!activePopupNode) return;
+  state[activePopupNode] = Math.min(100, Math.max(0, state[activePopupNode]+delta));
+  renderLevels(); renderGraphNodes(); refreshPopup();
+}
+
+document.addEventListener('click', e => {
+  const popup = document.getElementById('node-popup');
+  const svg   = document.getElementById('graph-svg');
+  const strip = document.getElementById('statusStrip');
+  if (!popup.contains(e.target) && !svg.contains(e.target) && !strip.contains(e.target)) closePopup();
+});
+
+// ── EDGE TOOLTIP ───────────────────────────────────────────────────────────────
+
+const tipEl = document.getElementById('edge-tip');
+function showEdgeTip(evt, edge) {
+  const fL = NODES.find(n=>n.id===edge.from)?.label||edge.from;
+  const tL = NODES.find(n=>n.id===edge.to)?.label||edge.to;
+  const sc = edge.sign>0?'et-pos':'et-neg', st = edge.sign>0?'[+] Growing':'[−] Shrinking';
+  tipEl.innerHTML = `<div class="et-path">${fL} → ${tL} &nbsp;<span class="${sc}">${st}</span></div>${edge.label}`;
+  tipEl.style.display='block'; moveEdgeTip(evt);
+}
+function moveEdgeTip(evt) { tipEl.style.left=(evt.clientX+14)+'px'; tipEl.style.top=(evt.clientY+10)+'px'; }
+function hideEdgeTip()    { tipEl.style.display='none'; }
+
+// ── ADD NODE ────────────────────────────────────────────────────────────────────
+
+function showAddPanel()  { document.getElementById('add-panel').style.display='block'; document.getElementById('addOverlay').style.display='block'; document.getElementById('anp-name').focus(); }
+function hideAddPanel()  { document.getElementById('add-panel').style.display='none';  document.getElementById('addOverlay').style.display='none'; }
+
+function confirmAddNode() {
+  const name  = document.getElementById('anp-name').value.trim();
+  const level = +document.getElementById('anp-level').value;
+  if (!name) { document.getElementById('anp-name').focus(); return; }
+
+  const id = 'custom_' + Date.now();
+  NODES.push({ id, label:name, level, selfGrowth:0, description:`Custom node: "${name}". Starting level: ${level}.` });
+  NODE_POS[id] = { x: 530, y: 340 }; // center of graph
+  state[id] = level;
+
+  // SVG node
+  const nL = document.getElementById('nodes-layer');
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('class', 'svg-node-group');
+  g.setAttribute('id', `svgnode-${id}`);
+  g.setAttribute('transform', `translate(530,340)`);
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  bg.setAttribute('r', BG_R); bg.setAttribute('fill', '#faf8f4'); bg.setAttribute('stroke','none');
+  g.appendChild(bg);
+  const circ = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circ.setAttribute('class','svg-node-circ'); circ.setAttribute('id',`svgcirc-${id}`);
+  circ.setAttribute('r', getR(level)); circ.setAttribute('fill', DEFAULT_COLOR);
+  circ.setAttribute('fill-opacity', fillOpacity(level));
+  circ.setAttribute('stroke', DEFAULT_COLOR); circ.setAttribute('stroke-width','1.5');
+  g.appendChild(circ);
+  g.appendChild(makeSvgText(name, 0, BG_R+13));
+  g.addEventListener('mousedown', e => onNodeMousedown(e, id));
+  nL.appendChild(g);
+
+  // Status strip mini node
+  const strip = document.getElementById('statusStrip');
+  const div = document.createElement('div');
+  div.className='mini-node'; div.id=`mini-${id}`; div.onclick=()=>openPopup(id);
+  div.innerHTML=`<span class="mini-lbl">${name}</span><div class="mini-bar"><div class="mini-fill ${barClass(level)}" id="mfill-${id}" style="width:${level}%"></div></div><span class="mini-lvl" id="mlvl-${id}">${level}</span>`;
+  strip.appendChild(div);
+
+  document.getElementById('anp-name').value = '';
+  document.getElementById('anp-level').value = 50;
+  document.getElementById('anp-lvl-num').textContent = '50';
+  hideAddPanel();
+}
+
+// ── REL EDITOR (removed — Edit Relationships panel replaced by Node Levels) ─────
+
+// ── PRESET & CONTROLS ──────────────────────────────────────────────────────────
+
+function applyPreset(which) {
+  activePreset = which;
+
+  // Flip humans→wolves: -1 hunting (before) / +1 reintroduction (after)
+  const humEdge = EDGES_DEF.find(e => e.dyn);
+  if (humEdge) {
+    humEdge.sign  = which==='after' ? +1 : -1;
+    humEdge.short = which==='after' ? 'protecting wolves' : 'hunting wolves';
+  }
+
+  Object.entries(PRESETS[which]).forEach(([id, val]) => { state[id] = val; });
+  tickCount = 0;
+  document.getElementById('tickCtr').textContent = 'tick 0';
+  document.getElementById('btnBefore').classList.toggle('active', which==='before');
+  document.getElementById('btnAfter').classList.toggle('active',  which==='after');
+
+  // Update scenario description
+  document.getElementById('scenario-lbl').textContent = which === 'after'
+    ? 'Wolves were reintroduced in 1995. The balancing loop is restored. Watch the cascade recover.'
+    : 'Wolves were hunted to extinction. Elk are unchecked. Watch what happens downstream.';
+
+  renderLevels(); renderGraphNodes(); updateEdgeColors();
+  if (activePopupNode) refreshPopup();
+
+  stopLoop(); isPaused=false; startLoop(); updatePauseBtn();
+}
+
+function resetNodes() { applyPreset(activePreset); }
+
+function togglePause() {
+  isPaused=!isPaused; isPaused?stopLoop():startLoop(); updatePauseBtn();
+}
+function updatePauseBtn() {
+  const btn=document.getElementById('btnPause');
+  btn.textContent=isPaused?'▶ Resume':'⏸ Pause';
+  btn.classList.toggle('running',!isPaused);
+}
+const SPEED_STEPS  = [2000, 1000, 500, 200, 80]; // very slow → very fast
+const SPEED_LABELS = ['Very Slow', 'Slow', 'Medium', 'Fast', 'Very Fast'];
+
+function updateSpeed(val) {
+  const idx = parseInt(val) - 1;
+  tickMs = SPEED_STEPS[idx];
+  document.getElementById('speedLbl').textContent = SPEED_LABELS[idx];
+  if (!isPaused) { stopLoop(); startLoop(); }
+}
+function startLoop() { tickInterval=setInterval(tick,tickMs); }
+function stopLoop()  { clearInterval(tickInterval); tickInterval=null; }
+
+// ── INIT ───────────────────────────────────────────────────────────────────────
+
+initState();
+buildGraph();
+buildStatusStrip();
+applyPreset('before');
+</script>
+</body>
+</html>
